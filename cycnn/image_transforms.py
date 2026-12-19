@@ -111,3 +111,64 @@ def polar_transform(images, transform_type='linearpolar'):
         images[i] = torch.from_numpy(img)
 
     return images
+
+
+# def polar_transform(images, transform_type='linearpolar'):
+#     new_images = []
+
+#     for i in range(images.shape[0]):
+#         new_images.append(
+#             polar_transform_single(
+#                 images[i],
+#                 transform_type=transform_type
+#             )
+#         )
+
+#     return torch.stack(new_images, dim=0)
+
+# def polar_transform_single(image, transform_type='linearpolar'):
+#     """
+#     Apply polar conversion to a single CHW torch.Tensor.
+
+#     This intentionally follows the same OpenCV implementation
+#     as polar_transform(), so cached data uses the same mapping.
+#     """
+#     if not torch.is_tensor(image):
+#         raise TypeError("image must be a torch.Tensor")
+
+#     if image.ndim != 3:
+#         raise ValueError(
+#             f"Expected CHW image, got shape {tuple(image.shape)}"
+#         )
+
+#     C, H, W = image.shape
+
+#     img = image.detach().cpu().numpy()
+#     img = np.transpose(img, (1, 2, 0))
+
+#     if transform_type == 'logpolar':
+#         img = cv.logPolar(
+#             img,
+#             (H // 2, W // 2),
+#             W / math.log(W / 2),
+#             cv.WARP_FILL_OUTLIERS
+#         ).reshape(H, W, C)
+
+#     elif transform_type == 'linearpolar':
+#         img = cv.linearPolar(
+#             img,
+#             (H // 2, W // 2),
+#             W / 2,
+#             cv.WARP_FILL_OUTLIERS
+#         ).reshape(H, W, C)
+
+#     else:
+#         raise ValueError(
+#             f"Unsupported polar transform: {transform_type}"
+#         )
+
+#     img = np.transpose(img, (2, 0, 1))
+#     img = np.ascontiguousarray(img)
+
+#     return torch.from_numpy(img).to(dtype=image.dtype)
+

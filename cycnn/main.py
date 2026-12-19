@@ -72,17 +72,58 @@ def train(model, device, optimizer, criterion, train_loader, epoch, args):
             images = image_transforms.random_translate(images)
 
         """Apply polar mapping"""
-        if args['polar_transform'] is not None:
-            images = image_transforms.polar_transform(images, transform_type=args['polar_transform'])
+        if (
+            args['polar_transform'] is not None
+            and not args.get('cache_polar', False)
+        ):
+            images = image_transforms.polar_transform(
+                images,
+                transform_type=args['polar_transform']
+            )
 
-        images, labels = images.to(device, non_blocking=True), labels.to(device, non_blocking=True)
-        images = images.contiguous(memory_format=torch.contiguous_format)
-        result = model(images)
+        # images, labels = images.to(device, non_blocking=True), labels.to(device, non_blocking=True)
+        # images = images.contiguous(memory_format=torch.contiguous_format)
 
-        if args['model'] == 'hnet':
-            result = result.sum(dim=(2, 3))
+        images = images.to(
+            device,
+            non_blocking=True
+        )
 
-        loss = criterion(result, labels)
+        labels = labels.to(
+            device,
+            non_blocking=True
+        )
+
+        if args.get("channels_last", False):
+            images = images.contiguous(
+                memory_format=torch.channels_last
+            )
+        else:
+            images = images.contiguous(
+                memory_format=torch.contiguous_format
+            )
+
+        with torch.autocast(
+            device_type="cuda",
+            dtype=torch.bfloat16,
+            enabled=(
+                args.get("amp", False)
+                and device.type == "cuda"
+                and args["cyconv_backend"] == "torch"
+            )
+        ):
+            result = model(images)
+
+            if args['model'] == 'hnet':
+                result = result.sum(dim=(2, 3))
+
+            loss = criterion(result, labels)
+        # result = model(images)
+
+        # if args['model'] == 'hnet':
+        #     result = result.sum(dim=(2, 3))
+
+        # loss = criterion(result, labels)
 
         loss_sum += loss.detach() 
 
@@ -123,17 +164,58 @@ def validate(model, device, criterion, test_loader, epoch, args):
                 images = image_transforms.random_translate(images)
 
             """Apply polar transforms"""
-            if args['polar_transform'] is not None:
-                images = image_transforms.polar_transform(images, transform_type=args['polar_transform'])
+            if (
+                args['polar_transform'] is not None
+                and not args.get('cache_polar', False)
+            ):
+                images = image_transforms.polar_transform(
+                    images,
+                    transform_type=args['polar_transform']
+                )
 
-            images, labels = images.to(device, non_blocking=True), labels.to(device, non_blocking=True)
-            images = images.contiguous(memory_format=torch.contiguous_format)
-            result = model(images)
+            # images, labels = images.to(device, non_blocking=True), labels.to(device, non_blocking=True)
+            # images = images.contiguous(memory_format=torch.contiguous_format)
 
-            if args['model'] == 'hnet':
-                result = result.sum(dim=(2, 3))
+            images = images.to(
+                device,
+                non_blocking=True
+            )
 
-            loss = criterion(result, labels)
+            labels = labels.to(
+                device,
+                non_blocking=True
+            )
+
+            if args.get("channels_last", False):
+                images = images.contiguous(
+                    memory_format=torch.channels_last
+                )
+            else:
+                images = images.contiguous(
+                    memory_format=torch.contiguous_format
+                )
+
+            with torch.autocast(
+                device_type="cuda",
+                dtype=torch.bfloat16,
+                enabled=(
+                    args.get("amp", False)
+                    and device.type == "cuda"
+                    and args["cyconv_backend"] == "torch"
+                )
+            ):
+                result = model(images)
+
+                if args['model'] == 'hnet':
+                    result = result.sum(dim=(2, 3))
+
+                loss = criterion(result, labels)
+            # result = model(images)
+
+            # if args['model'] == 'hnet':
+            #     result = result.sum(dim=(2, 3))
+
+            # loss = criterion(result, labels)
 
             val_loss_sum += loss.detach()
             pred = result.argmax(dim=1)
@@ -174,10 +256,38 @@ def test(model, device, criterion, test_loader, args, output_dir):
             if args['polar_transform'] is not None:
                 images = image_transforms.polar_transform(images, transform_type=args['polar_transform'])
 
-            images, labels = images.to(device, non_blocking=True), labels.to(device, non_blocking=True)
-            images = images.contiguous(memory_format=torch.contiguous_format)
-            logits = model(images)
-            loss = criterion(logits, labels)
+            # images, labels = images.to(device, non_blocking=True), labels.to(device, non_blocking=True)
+            # images = images.contiguous(memory_format=torch.contiguous_format)
+
+            images = images.to(
+                device,
+                non_blocking=True
+            )
+
+            labels = labels.to(
+                device,
+                non_blocking=True
+            )
+
+            if args.get("channels_last", False):
+                images = images.contiguous(
+                    memory_format=torch.channels_last
+                )
+            else:
+                images = images.contiguous(
+                    memory_format=torch.contiguous_format
+                )
+            with torch.autocast(
+                device_type="cuda",
+                dtype=torch.bfloat16,
+                enabled=(
+                    args.get("amp", False)
+                    and device.type == "cuda"
+                    and args["cyconv_backend"] == "torch"
+                )
+            ):
+                logits = model(images)
+                loss = criterion(logits, labels)
 
             test_loss_sum += loss.detach()
             pred = logits.argmax(dim=1)
@@ -231,16 +341,117 @@ def main():
     parser.add_argument('--output-dir', type=str, help='Output directory for confusion matrices.')
     parser.add_argument('--use-prerotated-test-set', action='store_true', help='If set, disables test-time random rotation.')
 
+    parser.add_argument(
+        "--channels-last",
+        action="store_true",
+        help="Use channels_last memory format for torch CyConv backend."
+    )
+    parser.add_argument(
+        "--amp",
+        action="store_true",
+        help="Use BF16 automatic mixed precision on CUDA."
+    )
+    
+    parser.add_argument("--num-workers", type=int, default=8)
+    parser.add_argument("--prefetch-factor", type=int, default=2)
+    parser.add_argument("--seed", type=int, default=42)
+
+    parser.add_argument(
+        "--cache-polar",
+        action="store_true",
+        help="Cache deterministic polar-transformed CIFAR train/validation data."
+    )
+    parser.add_argument(
+        "--rebuild-polar-cache",
+        action="store_true",
+        help="Force rebuilding the cached polar dataset."
+    )
+    parser.add_argument(
+        "--cache-workers",
+        type=int,
+        default=16,
+        help="CPU workers used to build the polar cache."
+    )
+    parser.add_argument(
+        "--cache-batch-size",
+        type=int,
+        default=512,
+        help="Batch size used while building the polar cache."
+    )
+
+    parser.add_argument(
+        "--cyconv-backend",
+        choices=["legacy", "torch"],
+        default="legacy",
+        help="CyConv2d implementation: legacy CUDA or PyTorch/cuDNN."
+    )
+
+    parser.add_argument(
+        "--compile",
+        action="store_true",
+        help="Compile the model with torch.compile."
+    )
+
+    parser.add_argument(
+        "--compile-mode",
+        choices=["default", "reduce-overhead", "max-autotune"],
+        default="reduce-overhead"
+    )
+
+
     args = vars(parser.parse_args())
 
+    if args["cache_polar"] and args["augmentation"] is not None:
+        parser.error(
+            "--cache-polar cannot currently be combined with random "
+            "augmentation because the existing order is augmentation -> polar."
+        )
+
+    if args["cache_polar"] and args["dataset"] not in ["cifar10", "cifar100"]:
+        parser.error(
+            "--cache-polar currently supports cifar10/cifar100 only."
+        )
+
+
+    if (
+        args["channels_last"]
+        and args["cyconv_backend"] != "torch"
+    ):
+        parser.error(
+            "--channels-last is currently supported only "
+            "with --cyconv-backend torch"
+        )
+
+    # Seed model initialization and Python/NumPy RNGs as well as the DataLoader.
+    random.seed(args["seed"])
+    np.random.seed(args["seed"])
+    torch.manual_seed(args["seed"])
+
+    if torch.cuda.is_available():
+        torch.cuda.manual_seed(args["seed"])
+        torch.cuda.manual_seed_all(args["seed"])
+
+    os.environ["CYCNN_CONV_BACKEND"] = args["cyconv_backend"]
+
+
     fname =  utils.generate_fname(args['dataset'], args['model'], args['polar_transform'], args['augmentation'])
+
+    if (
+        args["model"].startswith("cy")
+        and args["cyconv_backend"] != "legacy"
+    ):
+        fname += f"_{args['cyconv_backend']}"
+
     print('configuration: ', args)
 
     if args['redirect']:
         sys.stdout = open('logs/' + fname + '.txt', 'w')
         print('configuration: ', args)
 
-    device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
+    if torch.cuda.is_available():
+        device = torch.device(f"cuda:{torch.cuda.current_device()}")
+    else:
+        device = torch.device("cpu")
     print('Using device: ', device)
     print('{} devices available'.format(torch.cuda.device_count()))
 
@@ -260,11 +471,28 @@ def main():
     """Load data"""
     if args['test'] and args['test_data_dir'] is not None:
         print(f"⚡ Loading test data from {args['test_data_dir']} ...")
-        _, _, test_loader = load_data(dataset=args['dataset'], data_dir=args['test_data_dir'], batch_size=args['batch_size'])
+        _, _, test_loader = load_data(
+            dataset=args['dataset'],
+            data_dir=args['test_data_dir'],
+            batch_size=args['batch_size'],
+            num_workers=args['num_workers'],
+            prefetch_factor=args['prefetch_factor'],
+            seed=args['seed']
+        )
     else:
         try:
             train_loader, validation_loader, test_loader = load_data(
-                dataset=args['dataset'], data_dir=args['data_dir'], batch_size=args['batch_size']
+                dataset=args['dataset'],
+                data_dir=args['data_dir'],
+                batch_size=args['batch_size'],
+                num_workers=args['num_workers'],
+                prefetch_factor=args['prefetch_factor'],
+                seed=args['seed'],
+                polar_transform=args['polar_transform'],
+                cache_polar=args['cache_polar'],
+                cache_workers=args['cache_workers'],
+                cache_batch_size=args['cache_batch_size'],
+                rebuild_polar_cache=args['rebuild_polar_cache']
             )
         except Exception as e:
             print(f"❌ Error loading training/validation data: {e}")
@@ -293,9 +521,51 @@ def main():
             model_path = os.path.join('saves', fname + '.pt')
 
         print(f"===> Testing model from {model_path}")
-        checkpoint = torch.load(model_path, map_location=device)
+        checkpoint = torch.load(model_path, map_location='cpu')
         model.load_state_dict(checkpoint['state_dict'])
-        model.to(device)
+
+        if args.get("channels_last", False):
+            model = model.to(
+                device=device,
+                memory_format=torch.channels_last
+            )
+        else:
+            model = model.to(device)
+
+        # BatchNorm running_mean/running_var are buffers, not Parameters.
+        # Check both before torch.compile so Dynamo never sees CPU buffers
+        # together with CUDA activations.
+        for name, param in model.named_parameters():
+            if param.device.type != device.type or (
+                device.type == "cuda" and param.device.index != device.index
+            ):
+                raise RuntimeError(
+                    f"Parameter {name} is on {param.device}, expected {device}"
+                )
+
+        for name, buffer in model.named_buffers():
+            if buffer.device.type != device.type or (
+                device.type == "cuda" and buffer.device.index != device.index
+            ):
+                raise RuntimeError(
+                    f"Buffer {name} is on {buffer.device}, expected {device}"
+                )
+
+        print(f"✔️ All model parameters and buffers are on: {device}")
+
+        if args.get("compile", False):
+            if args["cyconv_backend"] != "torch":
+                raise ValueError(
+                    "--compile is currently supported only "
+                    "with --cyconv-backend torch"
+                )
+
+            print(
+                f"Compiling model with torch.compile "
+                f"(mode={args['compile_mode']})..."
+            )
+            model.compile(mode=args["compile_mode"])
+
         print('Model loaded successfully.')
 
         train_set_name = args.get('train_set') or args.get('dataset') or 'unknown_train'
@@ -303,11 +573,58 @@ def main():
         output_dir = args.get('output_dir') or f"./logs/{train_set_name}_test_on_{test_set_name}"
 
         os.makedirs(output_dir, exist_ok=True)
-        test_loss, test_accuracy = test(model, device, criterion, test_loader, args, output_dir)
+        test_loss, test_accuracy = test(
+            model, device, criterion, test_loader, args, output_dir
+        )
         sys.exit(0)
 
+    # ---------------------------------------------------------
+    # Training model setup
+    # Move the complete module (parameters + BatchNorm buffers)
+    # to the target device BEFORE compilation and optimizer setup.
+    # ---------------------------------------------------------
 
-    model.to(device)
+    if args.get("channels_last", False):
+        model = model.to(
+            device=device,
+            memory_format=torch.channels_last
+        )
+    else:
+        model = model.to(device)
+
+    for name, param in model.named_parameters():
+        if param.device.type != device.type or (
+            device.type == "cuda" and param.device.index != device.index
+        ):
+            raise RuntimeError(
+                f"Parameter {name} is on {param.device}, expected {device}"
+            )
+
+    for name, buffer in model.named_buffers():
+        if buffer.device.type != device.type or (
+            device.type == "cuda" and buffer.device.index != device.index
+        ):
+            raise RuntimeError(
+                f"Buffer {name} is on {buffer.device}, expected {device}"
+            )
+
+    print(f"✔️ All model parameters and buffers are on: {device}")
+
+    # Compile ONCE, after model.to(...), before the optimizer is created.
+    # nn.Module.compile() compiles forward in-place, preserving the normal
+    # module/state_dict layout used by the existing checkpoint code.
+    if args.get("compile", False):
+        if args["cyconv_backend"] != "torch":
+            raise ValueError(
+                "--compile is currently supported only "
+                "with --cyconv-backend torch"
+            )
+
+        print(
+            f"Compiling model with torch.compile "
+            f"(mode={args['compile_mode']})..."
+        )
+        model.compile(mode=args["compile_mode"])
 
     print('===> Training {} begin'.format(fname))
 
@@ -319,14 +636,31 @@ def main():
     if args['train']:
         for epoch in range(args['num_epochs']):
 
-            start_time = time.time()
+            # start_time = time.time()
+
+            if device.type == "cuda":
+                torch.cuda.synchronize(device)
+                torch.cuda.reset_peak_memory_stats(device)
+
+            epoch_start = time.perf_counter()
 
             train_loss = train(model, device, optimizer, criterion, train_loader, epoch, args)
             validation_loss, accuracy = validate(model, device, criterion, validation_loader, epoch, args)
             lr_scheduler.step(validation_loss)
 
             if args['test_while_training']:
-                test_loss, test_accuracy = test(model, device, criterion, test_loader, args)
+                train_test_output_dir = (
+                    args.get('output_dir')
+                    or f"./logs/{args['dataset']}_test_during_training"
+                )
+                test_loss, test_accuracy = test(
+                    model,
+                    device,
+                    criterion,
+                    test_loader,
+                    args,
+                    train_test_output_dir
+                )
     
 
             if accuracy > max_acc:
@@ -340,8 +674,26 @@ def main():
                 print(f"💾 Model saved at: {save_path}")
 
             """Elapsed time per epoch"""
-            end_time = time.time()
-            print('Elapsed time: {:.1f} sec'.format(end_time - start_time))
+            # end_time = time.time()
+            # print('Elapsed time: {:.1f} sec'.format(end_time - start_time))
+
+            if device.type == "cuda":
+                torch.cuda.synchronize(device)
+
+            epoch_seconds = time.perf_counter() - epoch_start
+
+            print(f"Epoch time: {epoch_seconds:.3f} s")
+
+            if device.type == "cuda":
+                peak_allocated = (
+                    torch.cuda.max_memory_allocated(device) / 1024**3
+                )
+                peak_reserved = (
+                    torch.cuda.max_memory_reserved(device) / 1024**3
+                )
+
+                print(f"Peak allocated: {peak_allocated:.3f} GiB")
+                print(f"Peak reserved:  {peak_reserved:.3f} GiB")
 
             """
             Check for ealry stop
