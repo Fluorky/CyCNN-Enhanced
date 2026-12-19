@@ -31,6 +31,9 @@ jobs:
       - name: Cache and workspace contracts
         working-directory: cycnn
         run: python -m unittest discover -s tests -p test_backend_cache_contracts.py -v
+      - name: Benchmark evidence contracts
+        working-directory: cycnn
+        run: python -m unittest discover -s tests -p test_benchmark_contracts.py -v
       - name: Inspect scenario plans
         working-directory: cycnn
         run: |

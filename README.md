@@ -341,3 +341,5 @@ CyCNN-Enhanced is based on the original [mcrl/CyCNN](https://github.com/mcrl/CyC
 CyCNN-Enhanced focuses on modernization, reproducible execution, evaluation support, current CUDA/PyTorch compatibility, and improved computational efficiency on contemporary hardware.
 
 Backend and cache validation: see [docs/backend-cache-validation.md](docs/backend-cache-validation.md).
+
+Synthetic backend performance protocol: [docs/backend-benchmark.md](docs/backend-benchmark.md).

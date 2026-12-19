@@ -6,6 +6,11 @@ All notable changes to this project will be documented in this file.
 
 ### Added
 
+- Add an isolated synthetic training-step CUDA benchmark for legacy FP32,
+  torch FP32, torch BF16 and torch BF16 with channels-last. Persist per-step
+  wall/event times, allocator peaks, paired input/model hashes, failure
+  logs, and aggregate CSV/JSON evidence. This does not change model training.
+
 - Added an experimental PyTorch implementation of cylindrical convolution alongside the legacy CUDA backend.
 - Added a seeded train/validation split, seeded training-data shuffling, configurable DataLoader settings, synchronized epoch timing and peak GPU memory reporting.
 - Added a scaling benchmark and an initial forward/backward backend equivalence test.
