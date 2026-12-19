@@ -114,7 +114,7 @@ The feature remains useful infrastructure for future larger-resolution workloads
 
 ## Remaining validation work
 
-Before the PyTorch CyConv backend is used as a scientific replacement for the legacy CUDA implementation, formal numerical equivalence testing should be completed.
+The covered numerical layer tests passed in V1.3/V1.4. The earlier exploratory timings do not demonstrate end-to-end equivalence or justify replacing the default backend. See [the V2 release evidence](v2-release.md).
 
 Required comparisons include:
 

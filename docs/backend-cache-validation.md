@@ -67,7 +67,7 @@ The existing strict randomized test is retained. The candidate adds seven
 small-integer, exact forward and input/filter-gradient comparisons against
 an independent scatter reference, including odd angular sizes and repeated
 preimages. No tolerance was relaxed. Rebuild the extension before running
-the GPU gate. These are candidate tests until executed on CUDA.
+the GPU gate. The complete V1.3 suite passed 61/61 on the supplied WSL GPU run; V1.4 passed 71/71.
 
 This is a training-correctness change: older legacy-trained models using
 affected layers may have different optimization trajectories than corrected

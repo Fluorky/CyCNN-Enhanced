@@ -6,13 +6,15 @@ CyCNN-Enhanced preserves the original CyCNN architectures and the legacy CUDA im
 
 The current optimization work has been tested primarily on an **NVIDIA GeForce RTX 5070 Ti 16 GB**.
 
+**2.0.0 release candidate.** See the [release validation and limitations](docs/v2-release.md).
+
 ## Main features
 
 - Baseline architectures: VGG, ResNet
 - Cylindrical architectures: CyVGG, CyResNet
 - Two `CyConv2d` execution backends:
-  - `legacy` — original custom CUDA implementation
-  - `torch` — experimental PyTorch/cuDNN implementation
+  - `legacy` — corrected custom CUDA implementation (default FP32)
+  - `torch` — alternative PyTorch/cuDNN implementation (FP32 and optional BF16)
 - `linearpolar` and `logpolar` transforms
 - Docker-based GPU environment
 - CIFAR-10, CIFAR-100, MNIST and SVHN support
@@ -36,7 +38,7 @@ The current optimization work has been tested primarily on an **NVIDIA GeForce R
 --cyconv-backend legacy
 ```
 
-This is the default backend. It uses the original custom CUDA implementation for compatibility with the original CyCNN code path.
+This is the default FP32 backend. It retains the original CUDA forward path, with a corrected generic input-gradient kernel and dynamically sized workspace capped at 4 GiB. Historical checkpoints are preserved; the corrected training trajectory may differ from older runs.
 
 ### PyTorch/cuDNN backend
 
@@ -44,15 +46,17 @@ This is the default backend. It uses the original custom CUDA implementation for
 --cyconv-backend torch
 ```
 
-Advantages:
+Features:
 
-- much lower fixed VRAM usage than the legacy backend;
-- BF16 support;
-- `channels_last` support;
-- `torch.compile` support;
-- improved scalability for larger models and batch sizes.
+- avoids the custom Winograd workspace;
+- optional BF16 automatic mixed precision and `channels_last`;
+- optional `torch.compile` (not part of the V1.4 synthetic timing gate).
 
-> **Important:** this backend is experimental. Formal forward/backward equivalence testing against the legacy CUDA implementation is still required before both backends are treated as numerically interchangeable in scientific experiments.
+The supplied GPU run passed all 71 V1.4 tests, including the covered FP32
+forward/backward cases, exact generic-kernel gradient comparisons and BF16
+smoke tests. This is not a proof of equivalence for all geometries, full
+training trajectories or historical accuracy. The relative performance
+depends on model, batch size and precision; see the [measured V1.4 results](docs/v2-release.md).
 
 ## Docker
 
@@ -149,7 +153,7 @@ The model is moved to CUDA before compilation. Parameters and registered buffers
 
 `torch.compile` has a significant cold-start cost. For short smoke tests it may be faster to run without compilation. For longer training runs, the compilation cost is amortized across subsequent epochs.
 
-## Recommended RTX 5070 Ti configuration
+## Exploratory RTX 5070 Ti configuration
 
 ```bash
 docker run --rm --gpus all \
@@ -177,13 +181,13 @@ docker run --rm --gpus all \
     --compile-mode reduce-overhead
 ```
 
-## Current performance results
+## Earlier exploratory performance results
 
 The following exploratory measurements were recorded during local optimization
 on the RTX 5070 Ti. They compare configurations of the experimental PyTorch
-backend. Numerical equivalence with legacy CUDA and accuracy comparisons
-require separate validation. These measurements have not been independently
-reproduced as part of this repository snapshot.
+backend. The V1.4 gate subsequently verified the covered layer cases and a separate
+synthetic-step workload, which is not comparable to these earlier epoch
+timings. Accuracy comparisons and full-training reproduction remain separate.
 
 Test configuration:
 
@@ -205,7 +209,7 @@ Backend: torch
 
 Compiled timings exclude the initial compilation/warm-up phase. The epoch timer includes training, validation, scheduler work, and any checkpoint write (plus optional testing when enabled). CUDA synchronization is performed at the timing boundaries.
 
-The current best measured steady-state throughput is approximately:
+The earlier reported steady-state throughput was approximately:
 
 ```text
 16.7k training images/s
@@ -305,7 +309,7 @@ The following functionality should currently be considered experimental:
 - polar-transform caching;
 - performance presets tuned for modern NVIDIA GPUs.
 
-Before using the PyTorch CyConv backend for final scientific comparisons, numerical equivalence with the legacy CUDA backend should be verified for forward outputs, input gradients, weight gradients, different kernels, strides, padding configurations and cylindrical boundary behavior.
+The covered numerical contracts have passed on the supplied WSL GPU run. Accuracy, complete training trajectories, untested geometries and compiled execution still need separate validation before making claims of scientific interchangeability.
 
 ## Scenario execution and resume
 
@@ -329,10 +333,11 @@ cd cycnn
 python -m unittest discover -s tests -p test_experiment_integrity.py -v
 ```
 
-The `cycnn/tests/test_cyconv_backends.py` test compares outputs and input/weight
-gradients of one legacy and PyTorch convolution configuration. It requires
-CUDA, the compiled extension and pytest. Broader numerical validation is
-pending.
+The GPU release gate exercises numerical backend comparisons, deterministic
+cache contracts, benchmark reporting and offline CLI training/checkpoint
+evaluation. See [release validation](docs/v2-release.md) for commands.
+The latest completed V1.4 run passed 71 tests; the RC adds four CLI smoke
+cases and must be validated before tagging.
 
 ## Upstream project
 

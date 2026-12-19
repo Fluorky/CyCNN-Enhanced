@@ -279,7 +279,7 @@ This checks one convolution only. Run the CUDA equivalence test separately.
 - **Data:** Place datasets under `./data`, mounted into `/app/cycnn/data`.
 - **Logs and checkpoints:** Persist logs and saved models with volume mounts to `/app/cycnn/logs` and `/app/cycnn/saves`.
 - **GPU memory:** For 6-8 GB VRAM GPUs such as RTX 3060 Laptop or RTX 3070 Ti, lower `--batch-size` when needed, for example `16` or `8`.
-- **CyConv2d workspace:** The legacy backend allocates a 4 GiB CUDA workspace lazily on its first forward pass. The torch backend does not allocate that fixed buffer. Running the legacy backend requires sufficient free VRAM.
+- **CyConv2d workspace:** The legacy backend allocates a reusable workspace sized for the native Winograd layout, capped at 4 GiB; previous allocations may remain live while referenced by autograd. The torch backend does not allocate this workspace. Both need sufficient free VRAM.
 - **NVIDIA Container Toolkit:** GPU containers require NVIDIA Container Toolkit on the host.
 - **Docker Compose GPU:** Some Compose versions require explicit runtime flags. If `deploy:` is ignored, run:
   ```bash

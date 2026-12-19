@@ -2,9 +2,15 @@
 
 All notable changes to this project will be documented in this file.
 
-## [Unreleased]
+## [2.0.0-rc1]
 
 ### Added
+
+- Add four offline CLI smoke cases covering CPU torch, CUDA legacy, CUDA
+  torch FP32, and CUDA torch BF16/channels-last training, checkpoint reload,
+  evaluation and the full-class confusion matrix.
+- Add a version flag and release validation notes with measured V1.4
+  performance, supported scope and historical-training limitations.
 
 - Add an isolated synthetic training-step CUDA benchmark for legacy FP32,
   torch FP32, torch BF16 and torch BF16 with channels-last. Persist per-step
@@ -33,6 +39,9 @@ All notable changes to this project will be documented in this file.
 
 ### Fixed
 
+- Omit the scheduler's deprecated verbosity argument without changing
+  its learning-rate schedule parameters.
+
 - Correct legacy generic CUDA input gradients when stride and padding
   interact. Invert angular wrap in input coordinates and sum every valid
   output-row contribution; leave forward and weight-gradient kernels
@@ -43,7 +52,7 @@ All notable changes to this project will be documented in this file.
 - Size the legacy CUDA workspace from the native tile layout and reject
   unsupported Winograd geometry instead of risking incorrect indexing.
 - Add an independent CPU convolution oracle and CUDA FP32/BF16 validation
-  cases. GPU equivalence remains a release gate, not a verified claim.
+  cases. The covered GPU cases passed in V1.4; broader equivalence is not claimed.
 
 - Preserve the full class space when producing confusion matrices, validate
   sample totals and correct predictions, and reject empty test sets.
