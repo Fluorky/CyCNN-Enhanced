@@ -339,3 +339,5 @@ pending.
 CyCNN-Enhanced is based on the original [mcrl/CyCNN](https://github.com/mcrl/CyCNN) project. The original implementation introduced the cylindrical convolution and CyCNN architectures.
 
 CyCNN-Enhanced focuses on modernization, reproducible execution, evaluation support, current CUDA/PyTorch compatibility, and improved computational efficiency on contemporary hardware.
+
+Backend and cache validation: see [docs/backend-cache-validation.md](docs/backend-cache-validation.md).

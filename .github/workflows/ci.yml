@@ -28,6 +28,9 @@ jobs:
       - name: Experiment integrity tests
         working-directory: cycnn
         run: python -m unittest discover -s tests -p test_experiment_integrity.py -v
+      - name: Cache and workspace contracts
+        working-directory: cycnn
+        run: python -m unittest discover -s tests -p test_backend_cache_contracts.py -v
       - name: Inspect scenario plans
         working-directory: cycnn
         run: |

@@ -28,6 +28,18 @@ All notable changes to this project will be documented in this file.
 
 ### Fixed
 
+- Correct legacy generic CUDA input gradients when stride and padding
+  interact. Invert angular wrap in input coordinates and sum every valid
+  output-row contribution; leave forward and weight-gradient kernels
+  unchanged. Historical training checkpoints are not retroactively corrected.
+
+- Introduce version-2 polar cache identities and tensor content checks, safe
+  tensor-only loading and atomic rebuilds. Preserve version-1 cache files.
+- Size the legacy CUDA workspace from the native tile layout and reject
+  unsupported Winograd geometry instead of risking incorrect indexing.
+- Add an independent CPU convolution oracle and CUDA FP32/BF16 validation
+  cases. GPU equivalence remains a release gate, not a verified claim.
+
 - Preserve the full class space when producing confusion matrices, validate
   sample totals and correct predictions, and reject empty test sets.
 - Reject unsupported polar-transform names at the CLI.
