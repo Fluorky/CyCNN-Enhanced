@@ -1,4 +1,4 @@
-# CyCNN-Enhanced 2.0.0 release candidate
+# CyCNN-Enhanced 2.0.0 release validation
 
 ## Completed historical validation (V1.4)
 
@@ -8,7 +8,8 @@ passed 71 tests in 16.54 seconds. All 48 isolated benchmark processes
 passed, with matching paired input and model-state hashes
 (`complete=True`). The GPU image ID reported for V1.4 is
 `sha256:f3ec8ba6036bf25a7912e5841fff033887d07e2535b48bc8f0996a98dda5e90e`.
-This evidence relates to the V1.4 image, not the as-yet unvalidated RC.
+These benchmark measurements relate to the V1.4 image; the V2.0 RC1
+validation is recorded separately below.
 
 ## Synthetic training-step measurements
 
@@ -37,18 +38,26 @@ should not be interpreted as robust improvements. The legacy workspace
 observed ranged from 32 to 256 MiB in these configurations (not total
 memory and not a universal bound). No performance threshold gates release.
 
-## RC1 release gate (pending)
+## Completed RC1 validation
 
-From the repository root:
+The reported WSL GPU Docker build succeeded with image ID
+`sha256:8fef013abbf42de0995f42c014e10721c9d2be956afb2315863a5fee0e91e356`.
+With CUDA required, all 75 tests passed in 54.98 seconds without skips.
+The CLI reported `2.0.0rc1`.
+
+## Stable release gate
+
+The stable promotion changes version metadata and documentation only.
+Repeat the gate from the repository root before creating the stable tag:
 
 ```bash
-docker build -f Dockerfile.light -t cycnn:gpu-light-v2rc1 .
+docker build -f Dockerfile.light -t cycnn:gpu-light-v2 .
 docker run --rm --gpus all --shm-size=8g -e CYCNN_REQUIRE_CUDA=1 \
-  cycnn:gpu-light-v2rc1 python -m pytest -q -rs tests/
-docker run --rm cycnn:gpu-light-v2rc1 python main.py --version
+  cycnn:gpu-light-v2 python -m pytest -q -rs tests/
+docker run --rm --gpus all cycnn:gpu-light-v2 python main.py --version
 ```
 
-Expected: 75 passed, version `2.0.0rc1`. The new four cases use temporary,
+Expected: 75 passed without skips, version `2.0.0`. The new four cases use temporary,
 synthetic MNIST-shaped IDX files, one epoch, a checkpoint reloaded by a
 fresh CLI subprocess, and a 10-class confusion matrix and PNG. They do
 not require downloads or alter any user's datasets or checkpoints.
@@ -58,9 +67,9 @@ CUDA invisible while using the GPU image's Python dependencies; it does
 not certify the standalone CPU Docker image. GitHub CI remains a CPU-only
 contract check, not a substitute for this GPU gate.
 
-Record the commit, image ID, test output and V1.4 benchmark evidence
-before creating the annotated RC tag. Do not tag stable until the
-release gate passes and the stable version metadata is finalized.
+Record the final commit, stable image ID and test output alongside the
+V1.4 benchmark and RC1 evidence. Create the annotated stable tag only
+after the stable release gate passes.
 
 ## Scientific scope and migration
 

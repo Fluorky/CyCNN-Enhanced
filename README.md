@@ -6,7 +6,7 @@ CyCNN-Enhanced preserves the original CyCNN architectures and the legacy CUDA im
 
 The current optimization work has been tested primarily on an **NVIDIA GeForce RTX 5070 Ti 16 GB**.
 
-**2.0.0 release candidate.** See the [release validation and limitations](docs/v2-release.md).
+**2.0.0.** See the [release validation and limitations](docs/v2-release.md).
 
 ## Main features
 
@@ -336,8 +336,8 @@ python -m unittest discover -s tests -p test_experiment_integrity.py -v
 The GPU release gate exercises numerical backend comparisons, deterministic
 cache contracts, benchmark reporting and offline CLI training/checkpoint
 evaluation. See [release validation](docs/v2-release.md) for commands.
-The latest completed V1.4 run passed 71 tests; the RC adds four CLI smoke
-cases and must be validated before tagging.
+The V2.0 RC1 GPU run passed all 75 tests, including the four CLI smoke
+cases. Repeat the release gate for the final stable image before tagging.
 
 ## Upstream project
 
