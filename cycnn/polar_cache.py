@@ -1,4 +1,13 @@
 import os
+import hashlib
+import tempfile
+from pathlib import Path
+
+import numpy as np
+import torchvision
+from PIL import __version__ as pillow_version
+from torchvision import transforms
+from cache_identity import array_digest, cache_identity
 
 import cv2 as cv
 import torch
@@ -7,7 +16,56 @@ from torch.utils.data import DataLoader, Dataset, TensorDataset
 import image_transforms
 
 
-CACHE_VERSION = 1
+CACHE_VERSION = 2
+
+
+def _identity(dataset, transform_type):
+    if transform_type not in ("linearpolar", "logpolar"):
+        raise ValueError("Unsupported polar cache transform")
+    # Only the deterministic CIFAR preprocessing used by data.py is supported.
+    transform = dataset.transform
+    if (type(transform) is not transforms.Compose
+            or [type(t) for t in transform.transforms] != [transforms.ToTensor, transforms.Normalize]
+            or getattr(dataset, "target_transform", None) is not None):
+        raise ValueError("Polar cache requires ToTensor followed by Normalize and no target transform")
+    metadata = {
+        "version": CACHE_VERSION,
+        "type": transform_type,
+        "dataset": f"{type(dataset).__module__}.{type(dataset).__qualname__}",
+        "train": getattr(dataset, "train", None),
+        "preprocess": repr(transform),
+        "torch": str(torch.__version__),
+        "torchvision": str(torchvision.__version__),
+        "opencv": cv.__version__,
+        "numpy": np.__version__,
+        "pillow": pillow_version,
+        "default_dtype": str(torch.get_default_dtype()),
+        "polar_source": hashlib.sha256(Path(image_transforms.__file__).read_bytes()).hexdigest(),
+    }
+    return cache_identity(dataset.data, dataset.targets, metadata)
+
+
+def _validate(payload, dataset, identity, transform_type):
+    if (not isinstance(payload, dict)
+            or payload.get("version") != CACHE_VERSION
+            or payload.get("transform_type") != transform_type
+            or payload.get("identity") != identity):
+        raise RuntimeError("Polar cache identity mismatch. Use --rebuild-polar-cache.")
+    images, labels = payload.get("images"), payload.get("labels")
+    n, h, w, c = dataset.data.shape
+    if (not isinstance(images, torch.Tensor) or not isinstance(labels, torch.Tensor)
+            or images.shape != (n, c, h, w) or labels.shape != (n,)
+            or images.dtype != torch.float32 or labels.dtype != torch.long
+            or images.device.type != "cpu" or labels.device.type != "cpu"
+            or not images.is_contiguous() or not labels.is_contiguous()):
+        raise RuntimeError("Invalid polar cache tensor contract. Use --rebuild-polar-cache.")
+    if not torch.equal(labels, torch.as_tensor(dataset.targets, dtype=torch.long)):
+        raise RuntimeError("Polar cache labels mismatch. Use --rebuild-polar-cache.")
+    if any(not torch.isfinite(block).all().item() for block in images.split(256)):
+        raise RuntimeError("Nonfinite polar cache values. Use --rebuild-polar-cache.")
+    if payload.get("image_digest") != array_digest(images.numpy()):
+        raise RuntimeError("Polar cache content mismatch. Use --rebuild-polar-cache.")
+    return images, labels
 
 
 class PolarCachedDatasetBuilder(Dataset):
@@ -51,45 +109,19 @@ def build_or_load_polar_cache(
     batch_size=512,
     rebuild=False,
 ):
-    os.makedirs(
-        os.path.dirname(cache_path),
-        exist_ok=True
-    )
-
-    # ---------------------------------------------------------
-    # Load existing cache
-    # ---------------------------------------------------------
+    if workers < 0 or batch_size <= 0:
+        raise ValueError("Invalid cache workers or batch size")
+    cache_path = os.fspath(cache_path)
+    identity = _identity(dataset, transform_type)
+    os.makedirs(os.path.dirname(cache_path) or ".", exist_ok=True)
 
     if os.path.exists(cache_path) and not rebuild:
-        print(f"⚡ Loading polar cache: {cache_path}")
-
-        payload = torch.load(
-            cache_path,
-            map_location="cpu",
-            weights_only=False
-        )
-
-        if payload.get("version") != CACHE_VERSION:
-            raise RuntimeError(
-                "Polar cache version mismatch. "
-                "Use --rebuild-polar-cache."
-            )
-
-        if payload.get("transform_type") != transform_type:
-            raise RuntimeError(
-                "Polar cache transform mismatch. "
-                "Use --rebuild-polar-cache."
-            )
-
-        images = payload["images"]
-        labels = payload["labels"]
-
-        if len(images) != len(dataset):
-            raise RuntimeError(
-                f"Polar cache size mismatch: "
-                f"{len(images)} != {len(dataset)}. "
-                "Use --rebuild-polar-cache."
-            )
+        print(f"Loading polar cache: {cache_path}")
+        try:
+            payload = torch.load(cache_path, map_location="cpu", weights_only=True)
+        except Exception as exc:
+            raise RuntimeError("Cannot load polar cache. Use --rebuild-polar-cache.") from exc
+        images, labels = _validate(payload, dataset, identity, transform_type)
 
         size_mib = (
             images.numel() * images.element_size()
@@ -178,26 +210,31 @@ def build_or_load_polar_cache(
         dim=0
     )
 
+    if _identity(dataset, transform_type) != identity:
+        raise RuntimeError("Polar cache source changed during construction")
     payload = {
         "version": CACHE_VERSION,
         "transform_type": transform_type,
+        "identity": identity,
         "images": images,
         "labels": labels,
+        "image_digest": array_digest(images.numpy()),
     }
+    _validate(payload, dataset, identity, transform_type)
 
-    temporary_path = (
-        cache_path + ".tmp"
-    )
-
-    torch.save(
-        payload,
-        temporary_path
-    )
-
-    os.replace(
-        temporary_path,
-        cache_path
-    )
+    # Unique sibling file: a failed build or concurrent writer cannot
+    # truncate the previously verified cache.
+    with tempfile.NamedTemporaryFile(
+        dir=os.path.dirname(cache_path) or ".", prefix=os.path.basename(cache_path) + ".",
+        suffix=".tmp", delete=False
+    ) as temporary:
+        temporary_path = temporary.name
+    try:
+        torch.save(payload, temporary_path)
+        os.replace(temporary_path, cache_path)
+    finally:
+        if os.path.exists(temporary_path):
+            os.unlink(temporary_path)
 
     file_size_mib = (
         os.path.getsize(cache_path)

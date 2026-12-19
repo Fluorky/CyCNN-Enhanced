@@ -1014,25 +1014,37 @@ __global__ void cyconv2d_cuda_backward_data_kernel(
 
   for (int k = 0; k < out_channels; k++) {
     for (int r = 0; r < filter_height; r++) {
-      int p = (i - r * dilation) / stride + padding;
-      if ((i - r * dilation) % stride != 0) continue;
-      if (p < 0) p += out_height;
-      if (p >= out_height) p -= out_height;
+      // Forward reads row (p * stride + r * dilation - padding)
+      // modulo in_height. Invert that relation in INPUT coordinates
+      // before dividing by stride. Odd heights and padded outputs may
+      // allow more than one contributing output row.
+      long long p_num = (static_cast<long long>(i) -
+                         static_cast<long long>(r) * dilation + padding) % in_height;
+      if (p_num < 0) p_num += in_height;
+      const long long last_p = static_cast<long long>(out_height - 1) * stride;
 
-      for (int s = 0; s < filter_width; s++) {
-        int q = (j - s * dilation) / stride + padding;
-        if ((j - s * dilation) % stride != 0) continue;
-        if (q < 0 || q >= out_width) continue;
+      for (; p_num <= last_p; p_num += in_height) {
+        if (p_num % stride != 0) continue;
+        const int p = static_cast<int>(p_num / stride);
 
-        size_t a = n * out_channels * out_height * out_width +
-                   k * out_height * out_width +
-                   p * out_width + q;
+        for (int s = 0; s < filter_width; s++) {
+          // The radial axis uses zero padding, not circular padding.
+          const long long q_num = static_cast<long long>(j) -
+                                  static_cast<long long>(s) * dilation + padding;
+          if (q_num < 0 || q_num % stride != 0) continue;
+          const long long q = q_num / stride;
+          if (q >= out_width) continue;
 
-        size_t b = k * in_channels * filter_height * filter_width +
-                   c * filter_height * filter_width +
-                   r * filter_width + s;
+          size_t a = n * out_channels * out_height * out_width +
+                     k * out_height * out_width +
+                     p * out_width + q;
 
-        sum += grad_output[a] * weight[b];
+          size_t b = k * in_channels * filter_height * filter_width +
+                     c * filter_height * filter_width +
+                     r * filter_width + s;
+
+          sum += grad_output[a] * weight[b];
+        }
       }
     }
   }

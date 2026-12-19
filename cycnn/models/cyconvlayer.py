@@ -8,6 +8,8 @@ import torch.nn as nn
 import torch.nn.functional as F
 from torch.autograd import Function
 
+from models.legacy_workspace import WORKSPACE_LIMIT, workspace_elements
+
 
 class CyConv2dFunction(Function):
     @staticmethod
@@ -47,21 +49,25 @@ class CyConv2dFunction(Function):
 
 class CyConv2d(nn.Module):
     _workspace = None
-    _workspace_numel = 1024 * 1024 * 1024
+    _workspace_numel = WORKSPACE_LIMIT
 
     @staticmethod
-    def _get_workspace(input):
+    def _get_workspace(input, required):
         if not input.is_cuda:
             raise RuntimeError(
                 "Legacy CyConv2d requires a CUDA tensor."
             )
 
+        if not 1 <= required <= CyConv2d._workspace_numel:
+            raise ValueError("Invalid legacy workspace capacity")
+
         if (
             CyConv2d._workspace is None
             or CyConv2d._workspace.device != input.device
+            or CyConv2d._workspace.numel() < required
         ):
             CyConv2d._workspace = torch.zeros(
-                CyConv2d._workspace_numel,
+                min(CyConv2d._workspace_numel, 1 << (required - 1).bit_length()),
                 dtype=torch.float32,
                 device=input.device
             )
@@ -137,7 +143,20 @@ class CyConv2d(nn.Module):
         if self.backend == "torch":
             return self._torch_forward(input)
 
-        workspace = self._get_workspace(input)
+        if input.dtype != torch.float32 or self.weight.dtype != torch.float32:
+            raise ValueError("Legacy CyConv2d supports float32 only; use torch backend")
+        if not input.is_contiguous() or not self.weight.is_contiguous():
+            raise ValueError("Legacy CyConv2d requires contiguous tensors; use torch backend")
+        if not input.is_cuda or self.weight.device != input.device:
+            raise RuntimeError("Legacy CyConv2d requires input and weight on the same CUDA device")
+        # Native kernels launch on the default stream and use the active device.
+        if (torch.cuda.current_device() != input.device.index
+                or torch.cuda.current_stream(input.device) != torch.cuda.default_stream(input.device)):
+            raise RuntimeError("Legacy CyConv2d requires the active CUDA device and default stream")
+        required = workspace_elements(
+            input.shape, self.weight.shape, self.stride, self.padding, self.dilation
+        )
+        workspace = self._get_workspace(input, required)
 
         return CyConv2dFunction.apply(
             input,

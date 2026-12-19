@@ -5,7 +5,7 @@ import torchvision
 import torchvision.transforms as transforms
 
 from custom_loader import CustomIDXDataset, CustomNPYDataset
-from polar_cache import build_or_load_polar_cache
+from polar_cache import CACHE_VERSION, build_or_load_polar_cache
 
 
 def load_mnist_data(data_dir='./data'):
@@ -283,7 +283,7 @@ def load_data(
         cache_path = os.path.join(
             data_dir,
             '.cycnn_cache',
-            f'{dataset}_{polar_transform}_train_v1.pt'
+            f'{dataset}_{polar_transform}_train_v{CACHE_VERSION}.pt'
         )
 
         train_set = build_or_load_polar_cache(
