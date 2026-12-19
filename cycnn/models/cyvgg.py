@@ -13,8 +13,10 @@ import torch.nn.init as init
 import torchvision
 import torchvision.transforms as transforms
 
-import CyConv2d_cuda
-from models.cyconvlayer import CyConv2dFunction, CyConv2d
+# import CyConv2d_cuda
+# from models.cyconvlayer import CyConv2dFunction, CyConv2d
+
+from models.cyconvlayer import CyConv2d
 
 
 __all__ = [

@@ -208,4 +208,45 @@ tags
 
 #venv
 .venv/
+venv/.idea/
+.idea/
 venv/
+cycnn/venv/
+
+# Local experiments and development artifacts
+/data/
+/cycnn/benchmarks/
+/cycnn/optuna_results*/
+/cycnn/optuna_checked*/
+/cycnn/optuna_trials*.csv
+/cycnn/*_optuna*.txt
+/cycnn/optuna_checker_logs*.txt
+/cycnn/optuna_*.txt
+/cycnn/lego_check*.txt
+/cycnn/cyresnet_1202_*.txt
+/cycnn/command*.txt
+/cycnn/commnads_optuna.txt
+/cycnn/make_confmets_*.txt
+/cycnn/tree_*.txt
+*.log
+*.pt
+*.pth
+*.ckpt
+.cycnn_cache/
+.ruff_cache/
+*:Zone.Identifier
+*.Zone.Identifier
+.env
+.env.*
+!.env.example
+kaggle.json
+*.pem
+*.key
+
+# Local working notes retained outside the public source history
+/CODEX_HANDOFF.md
+/REPOSITORY_INFO.txt
+/CURRENT_CHANGES.md
+/README-docker.md
+.cycnn_recovery/
+.cycnn_launcher_lock/

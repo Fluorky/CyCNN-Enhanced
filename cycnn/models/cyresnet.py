@@ -13,8 +13,10 @@ from torch.autograd import Variable
 import torchvision
 import torchvision.transforms as transforms
 
-import CyConv2d_cuda
-from models.cyconvlayer import CyConv2dFunction, CyConv2d
+# import CyConv2d_cuda
+# from models.cyconvlayer import CyConv2dFunction, CyConv2d
+from models.cyconvlayer import CyConv2d
+
 
 __all__ = ['CyResNet', 'cyresnet20', 'cyresnet32', 'cyresnet44', 'cyresnet56', 'cyresnet110', 'cyresnet1202']
 
@@ -22,7 +24,7 @@ __all__ = ['CyResNet', 'cyresnet20', 'cyresnet32', 'cyresnet44', 'cyresnet56', '
 def get_num_classes(dataset):
     if dataset == 'cifar100':
         return 100
-    elif dataset in ['mnist-custom', 'mnist', 'cifar10']:
+    elif dataset in ['mnist-custom', 'mnist', 'cifar10', 'svhn']:
         return 10
     elif dataset.startswith('GTSRB'):
         return 43

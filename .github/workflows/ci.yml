@@ -1,0 +1,43 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  experiment-contracts:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install CPU contract dependency
+        run: |
+          python -m pip install numpy==1.26.4
+          python -m pip check
+      - name: Compile Python sources
+        run: python -m compileall -q cycnn
+      - name: Experiment integrity tests
+        working-directory: cycnn
+        run: python -m unittest discover -s tests -p test_experiment_integrity.py -v
+      - name: Cache and workspace contracts
+        working-directory: cycnn
+        run: python -m unittest discover -s tests -p test_backend_cache_contracts.py -v
+      - name: Benchmark evidence contracts
+        working-directory: cycnn
+        run: python -m unittest discover -s tests -p test_benchmark_contracts.py -v
+      - name: Inspect scenario plans
+        working-directory: cycnn
+        run: |
+          python launcher_MNIST.py --dry-run
+          python launcher_LEGO.py --dry-run
+          python launcher_GTSRB.py --dry-run
+          python launcher_GTSRB_RGB.py --dry-run
