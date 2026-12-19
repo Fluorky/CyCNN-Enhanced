@@ -22,7 +22,7 @@ import utils, image_transforms
 
 import pickle
 
-from sklearn.metrics import confusion_matrix
+from evaluation_integrity import checked_confusion_matrix
 import matplotlib.pyplot as plt
 import seaborn as sns
 
@@ -237,6 +237,7 @@ def test(model, device, criterion, test_loader, args, output_dir):
     correct = torch.zeros((), device=device, dtype=torch.long)
     num_data = 0
     all_preds, all_labels = [], []
+    num_classes = None
     with torch.inference_mode():
         for batch_idx, (images, labels) in enumerate(test_loader):
 
@@ -287,6 +288,11 @@ def test(model, device, criterion, test_loader, args, output_dir):
                 )
             ):
                 logits = model(images)
+                if logits.ndim != 2 or logits.shape[1] == 0:
+                    raise ValueError("Expected nonempty [batch, classes] logits")
+                if num_classes is not None and logits.shape[1] != num_classes:
+                    raise ValueError("Model class count changed between test batches")
+                num_classes = logits.shape[1]
                 loss = criterion(logits, labels)
 
             test_loss_sum += loss.detach()
@@ -297,14 +303,17 @@ def test(model, device, criterion, test_loader, args, output_dir):
             all_labels.extend(labels.detach().cpu().numpy())
             all_preds.extend(pred.detach().cpu().numpy())
 
+    if num_data == 0 or num_classes is None:
+        raise ValueError("Cannot evaluate an empty test set")
     test_loss = (test_loss_sum / len(test_loader)).item()
     accuracy = (correct.float() * 100.0 / num_data).item()
 
     print('Test loss: {:.4f}, Accuracy: {}/{} ({:.2f}%)'.format(
         test_loss, int(correct.item()), num_data, accuracy))
 
-    num_classes = len(set(all_labels).union(set(all_preds)))
-    cm = confusion_matrix(all_labels, all_preds, labels=list(range(num_classes)))
+    cm = checked_confusion_matrix(
+        all_labels, all_preds, num_classes, total=num_data, correct=int(correct.item())
+    )
     os.makedirs(output_dir, exist_ok=True)
     cm_file = os.path.join(output_dir, 'confusion_matrix.npy')
     np.save(cm_file, cm)
@@ -326,7 +335,7 @@ def main():
     parser.add_argument('--model-path', type=str, default=None, help='Path to the trained model file.')
     parser.add_argument('--train', action='store_true', help='If used, run the script with training mode.')
     parser.add_argument('--test', action='store_true', help='If used, run the script with test mode.')
-    parser.add_argument('--polar-transform', type=str, default=None, help='Polar transformation. Should be one of linearpolar/logpolar.')
+    parser.add_argument('--polar-transform', choices=['linearpolar', 'logpolar'], default=None, help='Polar transformation. Should be one of linearpolar/logpolar.')
     parser.add_argument('--augmentation', type=str, default=None, help='Training data augmentation. Should be one of rot/trans/rottrans.')
     parser.add_argument('--data-dir', type=str, default='./data', help='Directory path to save datasets.')
     parser.add_argument('--batch-size', type=int, default=128, help='Batch size used in training.')
@@ -663,9 +672,10 @@ def main():
                 )
     
 
-            if accuracy > max_acc:
+            if epoch == 0 or accuracy > max_acc:
                 last_saved, max_acc = epoch, accuracy
                 save_path = args['model_save_path'] if args['model_save_path'] else f'saves/{fname}.pt'
+                os.makedirs(os.path.dirname(os.path.abspath(save_path)), exist_ok=True)
                 torch.save({
                     'state_dict': model.state_dict(),
                     'acc': max_acc,
