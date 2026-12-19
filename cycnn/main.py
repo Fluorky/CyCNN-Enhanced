@@ -23,6 +23,7 @@ import utils, image_transforms
 import pickle
 
 from evaluation_integrity import checked_confusion_matrix
+from cycnn_version import __version__
 import matplotlib.pyplot as plt
 import seaborn as sns
 
@@ -329,7 +330,8 @@ def main():
     ## argument
     ###################################################################
 
-    parser = argparse.ArgumentParser(description='')
+    parser = argparse.ArgumentParser(description='CyCNN-Enhanced')
+    parser.add_argument('--version', action='version', version=__version__)
 
     parser.add_argument('--model', type=str, default='resnet20', help='Model to train.')
     parser.add_argument('--model-path', type=str, default=None, help='Path to the trained model file.')
@@ -638,7 +640,10 @@ def main():
     print('===> Training {} begin'.format(fname))
 
     optimizer = torch.optim.SGD(model.parameters(), lr=args['lr'], momentum=0.9, weight_decay=1e-5) #
-    lr_scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(optimizer, 'min', factor=0.2, patience=10, cooldown=5, min_lr=1e-6, verbose=True)
+    # Keep the original scheduler parameters; omit the deprecated verbose kwarg.
+    lr_scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(
+        optimizer, 'min', factor=0.2, patience=10, cooldown=5, min_lr=1e-6
+    )
 
     max_acc, last_saved = 0, 0
 
