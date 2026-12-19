@@ -307,7 +307,27 @@ The following functionality should currently be considered experimental:
 
 Before using the PyTorch CyConv backend for final scientific comparisons, numerical equivalence with the legacy CUDA backend should be verified for forward outputs, input gradients, weight gradients, different kernels, strides, padding configurations and cylindrical boundary behavior.
 
+## Scenario execution and resume
+
+The four historical dataset launchers use one shared execution routine. Run
+from the repository root to inspect the plan without launching training:
+
+```bash
+python3 cycnn/launcher_GTSRB_RGB.py --dry-run
+```
+
+See [experiment integrity](docs/experiment-integrity.md) for resume policies,
+safe output locations, and recovery of failed jobs. Existing datasets and
+historical experiment artifacts are preserved by default.
+
 ## Testing
+
+Run the CPU-only experiment contracts with NumPy installed:
+
+```bash
+cd cycnn
+python -m unittest discover -s tests -p test_experiment_integrity.py -v
+```
 
 The `cycnn/tests/test_cyconv_backends.py` test compares outputs and input/weight
 gradients of one legacy and PyTorch convolution configuration. It requires

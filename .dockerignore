@@ -33,3 +33,5 @@ CODEX_HANDOFF.md
 REPOSITORY_INFO.txt
 CURRENT_CHANGES.md
 README-docker.md
+**/.cycnn_recovery/
+**/.cycnn_launcher_lock/

@@ -63,3 +63,5 @@ README-docker.md
 **/commnads_optuna.txt
 **/optuna_checker_logs*.txt
 **/tree_*.txt
+**/.cycnn_recovery/
+**/.cycnn_launcher_lock/

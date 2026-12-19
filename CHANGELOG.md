@@ -28,6 +28,18 @@ All notable changes to this project will be documented in this file.
 
 ### Fixed
 
+- Preserve the full class space when producing confusion matrices, validate
+  sample totals and correct predictions, and reject empty test sets.
+- Reject unsupported polar-transform names at the CLI.
+- Use the active Python interpreter, checked subprocesses and completion
+  records for all four scenario launchers. Preserve partial and replaced
+  artifacts in a recovery directory.
+- Save the first validation checkpoint even when accuracy is zero and create
+  checkpoint destination directories.
+- Add CPU regression tests and a Windows/Linux CI workflow for scenario
+  execution and matrix integrity.
+
+
 - Fixed repeated `torch.compile` calls inside the training batch loop.
 - Fixed duplicate model compilation.
 - Fixed BatchNorm CPU/CUDA device mismatch during TorchDynamo tracing.
