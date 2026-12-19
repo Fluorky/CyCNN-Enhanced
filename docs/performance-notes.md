@@ -1,6 +1,6 @@
 # Current Optimization Changes
 
-This document summarizes only the current RTX 50-series / modern GPU optimization update.
+This document records the local RTX 5070 Ti optimization work. Timing and throughput values are exploratory measurements reported during development. They have not been independently reproduced in this snapshot and do not establish numerical equivalence with the legacy CUDA backend.
 
 ## Added
 
@@ -10,7 +10,7 @@ This document summarizes only the current RTX 50-series / modern GPU optimizatio
   - `default`
   - `reduce-overhead`
   - `max-autotune`
-- Deterministic global seeding.
+- Global RNG seeding.
 - Optional polar-transform cache.
 - CUDA placement checks for model parameters and buffers.
 

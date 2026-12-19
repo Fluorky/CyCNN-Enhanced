@@ -10,7 +10,7 @@ The project provides three Docker image variants:
 |---|---|---|
 | Full GPU image | `Dockerfile` | Primary CyCNN runtime. Builds the CUDA extension and may include local datasets/checkpoints/logs in the image context. |
 | Lightweight GPU image | `Dockerfile.light` | Primary development image. Builds the CUDA extension but excludes large local artifacts from the build context. |
-| CPU helper image | `Dockerfile.cpu` | CPU-only helper image for classic CNN baselines and utility checks. Not a CyCNN runtime. |
+| CPU helper image | `Dockerfile.cpu` | CPU-only helper image for classic CNN baselines and utility checks. Experimental PyTorch backend CPU smoke checks are also possible. |
 
 ## Files
 
@@ -24,25 +24,14 @@ From the project root:
 
 ## Important Runtime Scope
 
-CyCNN models such as `cyvgg19` and `cyresnet56` require the CUDA-only `CyConv2d` extension from `cycnn-extension/`.
+The default `legacy` CyConv2d backend requires CUDA and the compiled extension
+from `cycnn-extension/`. The experimental `torch` backend uses PyTorch
+operators and does not import the CUDA extension during model construction.
+The GPU images build the extension automatically. The CPU image intentionally
+omits it and is intended primarily for classic CNN baselines and helper
+workflows. CPU execution of the torch backend remains experimental.
 
-Therefore:
-
-```text
-cyvgg* / cyresnet*     -> GPU image required
-vgg* / resnet*         -> CPU image supported
-```
-
-The GPU images build the `CyConv2d` CUDA extension automatically after PyTorch is installed.
-
-The CPU image intentionally does not build the CUDA extension. It is intended for:
-
-- classic CNN baselines
-- CLI/help checks
-- dataset/log utility workflows
-- lightweight CPU sanity checks
-
-It is not intended to run CyCNN models.
+Use `--cyconv-backend torch` explicitly when testing the alternative backend.
 
 ---
 
@@ -96,7 +85,7 @@ docker run --rm --gpus all \
 
 ### CPU Helper Image
 
-Use the CPU image only for classic CNN baselines and helper workflows.
+Use the CPU image for classic CNN baselines, helper workflows and experimental PyTorch-backend smoke checks.
 
 ```bash
 docker build -t cycnn:cpu -f Dockerfile.cpu .
@@ -108,12 +97,8 @@ Compose equivalent:
 docker compose -f docker-compose.yml build cycnn-cpu
 ```
 
-Expected behavior:
-
-```text
-vgg19 / resnet20       -> supported
-cyvgg19 / cyresnet56   -> clear RuntimeError; GPU image required
-```
+The default legacy backend cannot execute cylindrical convolution on CPU.
+For CPU CyCNN smoke checks, select the experimental torch backend.
 
 ---
 
@@ -267,29 +252,20 @@ for name in ["vgg19", "resnet20", "cyvgg19", "cyresnet56"]:
 PY
 ```
 
-CPU image should support only classic CNN models and reject CyCNN models with a clear error:
+Check an experimental cylindrical convolution in the CPU image:
 
 ```bash
 docker run --rm -i cycnn:cpu python - <<'PY'
-from models.getmodel import get_model
+import torch
+from models.cyconvlayer import CyConv2d
 
-for name in ["vgg19", "resnet20", "cyvgg19", "cyresnet56"]:
-    try:
-        model = get_model(name, dataset="mnist")
-        print("OK", name, type(model).__name__)
-    except Exception as e:
-        print("FAIL", name, repr(e))
+layer = CyConv2d(1, 2, kernel_size=3, padding=1, backend="torch")
+assert layer(torch.randn(1, 1, 8, 8)).shape == (1, 2, 8, 8)
+print("Experimental CPU convolution smoke check passed")
 PY
 ```
 
-Expected CPU result:
-
-```text
-OK vgg19 VGG
-OK resnet20 ResNet
-FAIL cyvgg19 RuntimeError(...)
-FAIL cyresnet56 RuntimeError(...)
-```
+This checks one convolution only. Run the CUDA equivalence test separately.
 
 ---
 
@@ -298,12 +274,12 @@ FAIL cyresnet56 RuntimeError(...)
 - **CUDA/GPU:** The GPU images use NVIDIA's NGC PyTorch 25.02 base image. This is the recommended path for RTX 5070 Ti / Blackwell because it provides a CUDA 12.8-capable PyTorch stack.
 - **CUDA architecture list:** The GPU Dockerfiles set `TORCH_CUDA_ARCH_LIST="8.6;12.0+PTX"` for Ampere and Blackwell compatibility.
 - **Extension build:** GPU images install PyTorch first, then build `cycnn-extension` so PyTorch extension headers are available.
-- **CPU image:** The CPU image intentionally skips the CUDA extension. Use it only for classic CNN baselines or helper workflows.
+- **CPU image:** The CPU image intentionally skips the CUDA extension. Use it for classic CNN baselines, helper workflows and experimental torch-backend smoke checks.
 - **OpenCV:** The Dockerfiles install `libgl1` and `libglib2.0-0` so `cv2` imports cleanly inside the container.
 - **Data:** Place datasets under `./data`, mounted into `/app/cycnn/data`.
 - **Logs and checkpoints:** Persist logs and saved models with volume mounts to `/app/cycnn/logs` and `/app/cycnn/saves`.
 - **GPU memory:** For 6-8 GB VRAM GPUs such as RTX 3060 Laptop or RTX 3070 Ti, lower `--batch-size` when needed, for example `16` or `8`.
-- **CyConv2d workspace:** CyCNN models allocate a large CUDA workspace lazily on the first forward pass. Importing `CyConv2d` should not allocate the workspace, but running a CyCNN model requires sufficient free VRAM.
+- **CyConv2d workspace:** The legacy backend allocates a 4 GiB CUDA workspace lazily on its first forward pass. The torch backend does not allocate that fixed buffer. Running the legacy backend requires sufficient free VRAM.
 - **NVIDIA Container Toolkit:** GPU containers require NVIDIA Container Toolkit on the host.
 - **Docker Compose GPU:** Some Compose versions require explicit runtime flags. If `deploy:` is ignored, run:
   ```bash

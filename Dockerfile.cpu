@@ -17,7 +17,8 @@ WORKDIR /app
 COPY cycnn/requirements.txt /app/requirements.txt
 
 # CPU image intentionally does not build the CUDA-only CyConv2d extension.
-# CyCNN models require the GPU image. This image is for classic CNN models.
+# The legacy backend requires CUDA. The experimental torch backend can be
+# exercised on CPU, but CPU CyCNN execution is not yet a validated target.
 RUN python -m pip install --upgrade pip \
     && pip install --no-cache-dir \
         torch torchvision torchaudio \

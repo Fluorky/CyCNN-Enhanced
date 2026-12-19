@@ -36,7 +36,7 @@ The current optimization work has been tested primarily on an **NVIDIA GeForce R
 --cyconv-backend legacy
 ```
 
-Uses the original custom CUDA implementation and is intended mainly for compatibility with the original CyCNN code path.
+This is the default backend. It uses the original custom CUDA implementation for compatibility with the original CyCNN code path.
 
 ### PyTorch/cuDNN backend
 
@@ -56,6 +56,15 @@ Advantages:
 
 ## Docker
 
+See the [Docker manual](cycnn/README-docker.md) for all image variants,
+runtime requirements, and troubleshooting. Run the following commands
+from the repository root:
+
+```bash
+docker build -t cycnn:gpu-light -f Dockerfile.light .
+mkdir -p data cycnn/logs cycnn/saves
+```
+
 Recommended image:
 
 ```text
@@ -69,7 +78,8 @@ docker run --rm --gpus all \
   --ipc=host \
   --ulimit memlock=-1 \
   --ulimit stack=67108864 \
-  -v "$PWD:/app/cycnn" \
+  -v "$PWD/cycnn:/app/cycnn" \
+  -v "$PWD/data:/app/cycnn/data" \
   -w /app/cycnn \
   cycnn:gpu-light \
   python3 main.py \
@@ -78,6 +88,7 @@ docker run --rm --gpus all \
     --dataset cifar100 \
     --polar-transform linearpolar \
     --batch-size 384 \
+    --num-epochs 1 \
     --num-workers 8 \
     --prefetch-factor 2 \
     --seed 42 \
@@ -88,7 +99,7 @@ docker run --rm --gpus all \
     --compile-mode reduce-overhead
 ```
 
-Mounting the repository this way allows Python-only code changes to be tested without rebuilding the Docker image.
+The source and data mounts allow Python-only changes to be tested without rebuilding the image. Logs and checkpoints are written to the mounted `cycnn/` directory. Rebuild the image when changing dependencies or the CUDA extension.
 
 ## Performance-oriented training
 
@@ -145,7 +156,8 @@ docker run --rm --gpus all \
   --ipc=host \
   --ulimit memlock=-1 \
   --ulimit stack=67108864 \
-  -v "$PWD:/app/cycnn" \
+  -v "$PWD/cycnn:/app/cycnn" \
+  -v "$PWD/data:/app/cycnn/data" \
   -w /app/cycnn \
   cycnn:gpu-light \
   python3 main.py \
@@ -167,6 +179,12 @@ docker run --rm --gpus all \
 
 ## Current performance results
 
+The following exploratory measurements were recorded during local optimization
+on the RTX 5070 Ti. They compare configurations of the experimental PyTorch
+backend. Numerical equivalence with legacy CUDA and accuracy comparisons
+require separate validation. These measurements have not been independently
+reproduced as part of this repository snapshot.
+
 Test configuration:
 
 ```text
@@ -185,7 +203,7 @@ Backend: torch
 | BF16 + channels_last + compile, batch 512 | ~2.78 s steady-state |
 | BF16 + channels_last + compile, batch 384 | **~2.68 s steady-state** |
 
-Compiled timings exclude the initial compilation/warm-up phase.
+Compiled timings exclude the initial compilation/warm-up phase. The epoch timer includes training, validation, scheduler work, and any checkpoint write (plus optional testing when enabled). CUDA synchronization is performed at the timing boundaries.
 
 The current best measured steady-state throughput is approximately:
 
@@ -194,6 +212,8 @@ The current best measured steady-state throughput is approximately:
 ```
 
 at batch size 384.
+
+See [performance notes](docs/performance-notes.md) for additional local tuning observations.
 
 ## Batch-size tuning
 
@@ -254,7 +274,13 @@ Use:
 
 The seed is applied to Python, NumPy, PyTorch CPU/CUDA RNGs, train/validation split and training-data shuffling.
 
-Full bitwise determinism is not enabled by default because deterministic CUDA algorithms can reduce performance.
+Full bitwise determinism is not enabled by default because deterministic CUDA algorithms can reduce performance. The seeded split operates on dataset entries. Merged rotation datasets may contain different rotations of the same source image in training and validation.
+
+Historical experiment results were obtained with an earlier revision. Record the seed,
+backend and optimization options for new experiments. Preserve existing historical
+results and use the
+[Rotated Datasets Evaluation Pipeline](https://github.com/Fluorky/Rotated-datasets-evaluation-pipeline)
+for their analysis.
 
 ## Checkpoints
 
@@ -281,8 +307,15 @@ The following functionality should currently be considered experimental:
 
 Before using the PyTorch CyConv backend for final scientific comparisons, numerical equivalence with the legacy CUDA backend should be verified for forward outputs, input gradients, weight gradients, different kernels, strides, padding configurations and cylindrical boundary behavior.
 
+## Testing
+
+The `cycnn/tests/test_cyconv_backends.py` test compares outputs and input/weight
+gradients of one legacy and PyTorch convolution configuration. It requires
+CUDA, the compiled extension and pytest. Broader numerical validation is
+pending.
+
 ## Upstream project
 
-CyCNN-Enhanced is based on the original `mcrl/CyCNN` project. The original implementation introduced the cylindrical convolution and CyCNN architectures.
+CyCNN-Enhanced is based on the original [mcrl/CyCNN](https://github.com/mcrl/CyCNN) project. The original implementation introduced the cylindrical convolution and CyCNN architectures.
 
 CyCNN-Enhanced focuses on modernization, reproducible execution, evaluation support, current CUDA/PyTorch compatibility, and improved computational efficiency on contemporary hardware.

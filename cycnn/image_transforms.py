@@ -171,4 +171,3 @@ def polar_transform(images, transform_type='linearpolar'):
 #     img = np.ascontiguousarray(img)
 
 #     return torch.from_numpy(img).to(dtype=image.dtype)
-

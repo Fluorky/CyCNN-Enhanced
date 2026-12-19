@@ -6,11 +6,15 @@ All notable changes to this project will be documented in this file.
 
 ### Added
 
+- Added an experimental PyTorch implementation of cylindrical convolution alongside the legacy CUDA backend.
+- Added a seeded train/validation split, seeded training-data shuffling, configurable DataLoader settings, synchronized epoch timing and peak GPU memory reporting.
+- Added a scaling benchmark and an initial forward/backward backend equivalence test.
+- Restored the required output directory argument for testing during training.
 - Added BF16 automatic mixed precision for the PyTorch CyConv2d backend.
 - Added optional `channels_last` memory format.
 - Added optional `torch.compile` support.
 - Added compile modes: `default`, `reduce-overhead`, and `max-autotune`.
-- Added deterministic global seeding for Python, NumPy, PyTorch and CUDA.
+- Added global seeding for Python, NumPy, PyTorch and CUDA.
 - Added optional deterministic polar-transform caching for CIFAR datasets.
 - Added configurable polar-cache workers and cache batch size.
 - Added CUDA parameter and buffer placement validation before compilation.
@@ -32,6 +36,8 @@ All notable changes to this project will be documented in this file.
 
 ### Performance
 
+Local exploratory measurements from the RTX 5070 Ti optimization work, pending independent reproduction.
+
 - Reduced CyResNet56 CIFAR-100 epoch time from approximately 10.84 s in the initial PyTorch FP32 configuration to approximately 2.68 s steady-state using BF16, channels-last and `torch.compile`.
 - Reduced peak VRAM usage substantially through BF16 execution.
 - Identified batch size 384 as the current best-throughput configuration for CyResNet56/CIFAR-100 on RTX 5070 Ti.
@@ -40,6 +46,10 @@ All notable changes to this project will be documented in this file.
 - Determined that batch sizes above the throughput optimum increase memory usage while reducing throughput.
 
 ### Known limitations
+
+- Launcher resume checks and failure propagation still require hardening.
+- The current seeded split does not group different rotated copies of a source image.
+- The legacy backend retains its fixed 4 GiB workspace.
 
 - The PyTorch CyConv2d backend still requires formal numerical equivalence testing against the legacy CUDA implementation.
 - `torch.compile` introduces substantial cold-start compilation overhead.

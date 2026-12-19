@@ -1,4 +1,4 @@
-# ---- GPU-enabled build (CUDA 13 / PyTorch from NGC) ----
+# ---- GPU-enabled build (CUDA 12.8 / PyTorch from NGC 25.02) ----
 FROM nvcr.io/nvidia/pytorch:25.02-py3
 
 # Build extension for both Ampere (3060/3070Ti) and Blackwell (5070)

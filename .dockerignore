@@ -13,3 +13,23 @@ __pycache__/
 
 .env
 .env.*
+
+# Local credentials and development metadata
+.env
+.env.*
+**/.env
+**/.env.*
+**/kaggle.json
+**/*.pem
+**/*.key
+**/*:Zone.Identifier
+**/*.Zone.Identifier
+**/.idea/
+**/.vscode/
+**/.pytest_cache/
+**/.mypy_cache/
+**/.ruff_cache/
+CODEX_HANDOFF.md
+REPOSITORY_INFO.txt
+CURRENT_CHANGES.md
+README-docker.md
