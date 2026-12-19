@@ -1,472 +1,288 @@
-# CyCNN - Setup Guide
+# CyCNN-Enhanced
 
-## Tested / Available Hardware Environments
+Modernized and performance-oriented implementation of **Cylindrical Convolutional Neural Networks (CyCNNs)** based on the original `mcrl/CyCNN` project.
 
-This repository is maintained and tested against local NVIDIA GPU environments.  
-The primary supported path for CyCNN models is the GPU Docker image.
+CyCNN-Enhanced preserves the original CyCNN architectures and the legacy CUDA implementation while extending the project with a modern PyTorch/CUDA runtime, improved experiment handling, reproducibility controls, and an experimental PyTorch/cuDNN implementation of cylindrical convolution designed for current NVIDIA GPUs.
 
-| Environment | CPU | System RAM | GPU | GPU VRAM | Notes |
-|---|---:|---:|---|---------:|---|
-| Main workstation | AMD Ryzen 9 5950X | 128 GB | NVIDIA GeForce RTX 5070 Ti | 16 GB | Blackwell / SM 12.0 |
-| Secondary workstation | AMD Ryzen 7 5700X | 32 GB | NVIDIA GeForce RTX 3070 Ti | 8 GB | Ampere / SM 8.6 |
-| Legacy laptop | Intel Core i7-11800H | 64 GB | NVIDIA GeForce RTX 3060 Laptop GPU | 6 GB | Ampere / SM 8.6; use small batches |
+The current optimization work has been tested primarily on an **NVIDIA GeForce RTX 5070 Ti 16 GB**.
 
-Recommended software stack:
+## Main features
 
-- **OS:** Ubuntu 24.04.x LTS, including WSL2 setups
-- **Python:** 3.10-3.12 depending on installation path
-- **Docker:** recommended for GPU builds
-- **GPU stack:** NVIDIA NGC PyTorch 25.02 image for the GPU Docker build
-- **CUDA extension arch list:** `TORCH_CUDA_ARCH_LIST="8.6;12.0+PTX"`
+- Baseline architectures: VGG, ResNet
+- Cylindrical architectures: CyVGG, CyResNet
+- Two `CyConv2d` execution backends:
+  - `legacy` — original custom CUDA implementation
+  - `torch` — experimental PyTorch/cuDNN implementation
+- `linearpolar` and `logpolar` transforms
+- Docker-based GPU environment
+- CIFAR-10, CIFAR-100, MNIST and SVHN support
+- Custom IDX/NPY dataset support
+- Configurable DataLoader workers and prefetching
+- Deterministic train/validation split
+- Reproducible random seeds
+- BF16 automatic mixed precision
+- Optional `channels_last`
+- Optional `torch.compile`
+- Optional polar-transform caching
+- Checkpoint saving/loading
+- Confusion-matrix export
+- GPU memory and epoch-time reporting
 
-Notes:
+## CyConv2d backends
 
-- RTX 3060 Laptop / RTX 3070 Ti target Ampere / SM 8.6.
-- RTX 5070 Ti targets Blackwell / SM 12.0 and should use a CUDA 12.8+ capable PyTorch stack or the provided NGC PyTorch Docker image.
-- The CUDA version shown by `nvidia-smi` is the maximum CUDA runtime supported by the installed driver, not necessarily the CUDA runtime used by PyTorch.
-- CyCNN models use a CUDA-only `CyConv2d` extension. CPU-only environments are supported only for classic CNN baselines such as `vgg19` and `resnet20`.
-
----
-
-## Quick Start (Docker) - Recommended
-
-The repository includes:
-
-- `Dockerfile` - full GPU build based on NVIDIA NGC PyTorch 25.02, suitable for CUDA 12.8 / Blackwell-capable environments
-- `Dockerfile.light` - lightweight GPU build using the same CUDA/PyTorch stack, with large local artifacts excluded from the build context
-- `Dockerfile.light.dockerignore` - ignore rules used only by the lightweight Docker build
-- `Dockerfile.cpu` - CPU-only helper image for classic CNN baselines and utility checks
-- `docker-compose.yml` - convenient multi-service setup
-- `cycnn/README-docker.md` - detailed container instructions
-
-The recommended runtime for CyCNN models is the GPU image. Use:
-
-- `Dockerfile` when you intentionally want a full/self-contained image
-- `Dockerfile.light` for faster development builds with mounted datasets, checkpoints, and logs
-- `Dockerfile.cpu` only for CPU-compatible baseline models and basic utility checks
-
----
-
-## 1. Install NVIDIA Container Toolkit
-
-On Ubuntu 24.04 inside WSL2:
+### Legacy backend
 
 ```bash
-distribution=$(. /etc/os-release; echo $ID$VERSION_ID)
-
-curl -fsSL https://nvidia.github.io/libnvidia-container/gpgkey | \
-  sudo gpg --dearmor -o /usr/share/keyrings/nvidia-container-toolkit.gpg
-
-curl -fsSL https://nvidia.github.io/libnvidia-container/$distribution/libnvidia-container.list | \
-  sudo tee /etc/apt/sources.list.d/nvidia-container-toolkit.list
-
-sudo apt-get update
-sudo apt-get install -y nvidia-container-toolkit
-
-sudo nvidia-ctk runtime configure
-sudo systemctl restart docker
+--cyconv-backend legacy
 ```
 
-Check GPU access:
+Uses the original custom CUDA implementation and is intended mainly for compatibility with the original CyCNN code path.
+
+### PyTorch/cuDNN backend
 
 ```bash
-docker run --rm --gpus all nvcr.io/nvidia/pytorch:25.02-py3 nvidia-smi
+--cyconv-backend torch
 ```
 
----
+Advantages:
 
-## 2. Build Images
+- much lower fixed VRAM usage than the legacy backend;
+- BF16 support;
+- `channels_last` support;
+- `torch.compile` support;
+- improved scalability for larger models and batch sizes.
 
-From the project root, where `cycnn/` and `cycnn-extension/` are located, build one of the available image variants.
+> **Important:** this backend is experimental. Formal forward/backward equivalence testing against the legacy CUDA implementation is still required before both backends are treated as numerically interchangeable in scientific experiments.
 
-### Full GPU image
+## Docker
 
-Use the default `Dockerfile` when you want a self-contained image that may include the current repository contents, including local datasets, saved models, logs, or experiment artifacts if they are present in the build context.
-
-```bash
-docker build -t cycnn:gpu -f Dockerfile .
-```
-
-This is useful for archival or portable experiment images. The trade-off is that the Docker build context can become very large when datasets, checkpoints, logs, or generated outputs are stored inside the repository tree.
-
-### Lightweight GPU image
-
-Use `Dockerfile.light` for faster development builds. This variant uses the same CUDA/PyTorch stack as the full GPU image, but large local artifacts are excluded from the build context by `Dockerfile.light.dockerignore`.
-
-```bash
-docker build -t cycnn:gpu-light -f Dockerfile.light .
-```
-
-For lightweight images, mount datasets, logs, and checkpoints at runtime:
-
-```bash
-docker run --rm --gpus all \
-  --ipc=host \
-  --ulimit memlock=-1 \
-  --ulimit stack=67108864 \
-  -v "$PWD/data:/app/cycnn/data" \
-  -v "$PWD/cycnn/logs:/app/cycnn/logs" \
-  -v "$PWD/cycnn/saves:/app/cycnn/saves" \
-  cycnn:gpu-light \
-  python main.py --help
-```
-
-Use the full image when you intentionally want local artifacts baked into the image. Use the lightweight image when you want faster rebuilds and runtime-mounted datasets/checkpoints.
-
-### CPU helper image
-
-The CPU image is not a CyCNN runtime.
-
-It is intended for:
-
-- classic CNN baselines such as `vgg19` and `resnet20`
-- checking CLI/help output
-- lightweight utility scripts
-- dataset/log inspection workflows
-
-It does not support CyCNN models such as `cyvgg19` or `cyresnet56`, because those models require the CUDA-only `CyConv2d` extension.
-
-Build the CPU helper image with:
-
-```bash
-docker build -t cycnn:cpu -f Dockerfile.cpu .
-```
-
-Expected behavior:
+Recommended image:
 
 ```text
-vgg19 / resnet20       -> supported in CPU image
-cyvgg* / cyresnet*     -> require GPU image
+cycnn:gpu-light
 ```
 
-### Docker Compose
-
-Docker Compose builds the default GPU and CPU services:
-
-```bash
-docker compose build cycnn-gpu
-docker compose build cycnn-cpu
-```
-
----
-
-## 3. Run Containers
-
-### GPU help menu
-
-Full GPU image:
+Example:
 
 ```bash
 docker run --rm --gpus all \
   --ipc=host \
   --ulimit memlock=-1 \
   --ulimit stack=67108864 \
-  -v "$PWD/data:/app/cycnn/data" \
-  -v "$PWD/cycnn/logs:/app/cycnn/logs" \
-  -v "$PWD/cycnn/saves:/app/cycnn/saves" \
-  cycnn:gpu \
-  python main.py --help
-```
-
-Lightweight GPU image:
-
-```bash
-docker run --rm --gpus all \
-  --ipc=host \
-  --ulimit memlock=-1 \
-  --ulimit stack=67108864 \
-  -v "$PWD/data:/app/cycnn/data" \
-  -v "$PWD/cycnn/logs:/app/cycnn/logs" \
-  -v "$PWD/cycnn/saves:/app/cycnn/saves" \
+  -v "$PWD:/app/cycnn" \
+  -w /app/cycnn \
   cycnn:gpu-light \
-  python main.py --help
-```
-
-### CPU help menu
-
-```bash
-docker run --rm \
-  -v "$PWD/data:/app/cycnn/data" \
-  -v "$PWD/cycnn/logs:/app/cycnn/logs" \
-  -v "$PWD/cycnn/saves:/app/cycnn/saves" \
-  cycnn:cpu \
-  python main.py --help
-```
-
-### Example - train CyVGG19 on MNIST
-
-```bash
-docker run --rm --gpus all \
-  --ipc=host \
-  --ulimit memlock=-1 \
-  --ulimit stack=67108864 \
-  -v "$PWD/data:/app/cycnn/data" \
-  -v "$PWD/cycnn/logs:/app/cycnn/logs" \
-  -v "$PWD/cycnn/saves:/app/cycnn/saves" \
-  cycnn:gpu-light \
-  python main.py \
-    --model cyvgg19 \
+  python3 main.py \
+    --model cyresnet56 \
     --train \
-    --dataset mnist \
+    --dataset cifar100 \
     --polar-transform linearpolar \
-    --batch-size 16 \
-    --num-epochs 1
+    --batch-size 384 \
+    --num-workers 8 \
+    --prefetch-factor 2 \
+    --seed 42 \
+    --cyconv-backend torch \
+    --amp \
+    --channels-last \
+    --compile \
+    --compile-mode reduce-overhead
 ```
 
-For Ampere and Blackwell GPUs, the GPU Dockerfiles set:
+Mounting the repository this way allows Python-only code changes to be tested without rebuilding the Docker image.
+
+## Performance-oriented training
+
+### BF16
+
+Enable with:
 
 ```bash
-TORCH_CUDA_ARCH_LIST="8.6;12.0+PTX"
+--amp
 ```
 
----
+### Channels-last
 
-## Native Installation without Docker
-
-Native installation is mainly intended for NVIDIA GPU environments.  
-For reproducible GPU builds, Docker is recommended.
-
-### 1. System dependencies
+Enable with:
 
 ```bash
-sudo apt-get update
-sudo apt-get install -y \
-  python3.11 \
-  python3.11-venv \
-  python3-pip \
-  build-essential \
-  git \
-  libgl1 \
-  libglib2.0-0
+--channels-last
 ```
 
-### 2. Virtual environment
+This is intended for the `torch` backend.
+
+### torch.compile
+
+Enable with:
 
 ```bash
-python3.11 -m venv .venv
-source .venv/bin/activate
-
-python -m pip install --upgrade pip
+--compile
 ```
 
-### 3. Install PyTorch and Python dependencies
-
-Install CUDA 12.8 PyTorch wheels:
-
-```bash
-pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu128
-```
-
-Install the remaining project dependencies while skipping packages that are provided by the selected PyTorch stack or built separately:
-
-```bash
-sed -e '/^torch==/d' \
-    -e '/^torchvision==/d' \
-    -e '/^torchaudio==/d' \
-    -e '/^triton==/d' \
-    -e '/^nvidia-/d' \
-    -e '/^CyConv2d==/d' \
-    cycnn/requirements.txt > /tmp/cycnn-requirements.noext.txt
-
-pip install -r /tmp/cycnn-requirements.noext.txt
-```
-
-### 4. Build the CyCNN CUDA extension
-
-```bash
-cd cycnn-extension
-
-export TORCH_CUDA_ARCH_LIST="8.6;12.0+PTX"
-
-pip install . --no-build-isolation
-
-cd ..
-```
-
-### 5. Verify GPU installation
-
-```bash
-python - <<'PY'
-import torch
-import importlib
-
-print("torch:", torch.__version__)
-print("torch cuda:", torch.version.cuda)
-print("CUDA available:", torch.cuda.is_available())
-
-if torch.cuda.is_available():
-    print("device:", torch.cuda.get_device_name(0))
-    print("capability:", torch.cuda.get_device_capability(0))
-
-m = importlib.import_module("CyConv2d_cuda")
-print("CyConv2d_cuda OK:", hasattr(m, "forward"))
-PY
-```
-
----
-
-## Project Structure
+Available modes:
 
 ```text
-CyCNN-Enhanced/
-├── cycnn/
-│   ├── data/                   # training data
-│   ├── logs/                   # training logs
-│   ├── models/                 # CNN and CyCNN model definitions
-│   │   ├── cyconvlayer.py
-│   │   ├── cyresnet.py
-│   │   ├── cyvgg.py
-│   │   ├── getmodel.py
-│   │   ├── resnet.py
-│   │   └── vgg.py
-│   ├── saves/                  # saved model checkpoints
-│   ├── main.py                 # main script for training/testing
-│   ├── data.py                 # dataset loading
-│   ├── image_transforms.py     # image transformation logic
-│   └── utils.py
-├── cycnn-extension/            # CUDA extension for CyCNN
-│   ├── cycnn.cpp
-│   ├── cycnn_cuda.cu
-│   └── setup.py
-├── Dockerfile                  # full GPU image
-├── Dockerfile.light            # lightweight GPU image
-├── Dockerfile.cpu              # CPU helper image
-├── docker-compose.yml
-└── README.md
+default
+reduce-overhead
+max-autotune
 ```
 
----
-
-## How to Run Train / Test
-
-Main script:
-
-```text
-cycnn/main.py
-```
-
-Inside the Docker images, the working directory is already:
-
-```text
-/app/cycnn
-```
-
-For native runs from the repository root:
+Example:
 
 ```bash
-cd cycnn
+--compile --compile-mode reduce-overhead
 ```
 
-To see all available options:
+The model is moved to CUDA before compilation. Parameters and registered buffers, including BatchNorm running statistics, are validated before compilation.
+
+### Compilation overhead
+
+`torch.compile` has a significant cold-start cost. For short smoke tests it may be faster to run without compilation. For longer training runs, the compilation cost is amortized across subsequent epochs.
+
+## Recommended RTX 5070 Ti configuration
 
 ```bash
-python main.py --help
+docker run --rm --gpus all \
+  --ipc=host \
+  --ulimit memlock=-1 \
+  --ulimit stack=67108864 \
+  -v "$PWD:/app/cycnn" \
+  -w /app/cycnn \
+  cycnn:gpu-light \
+  python3 main.py \
+    --model cyresnet56 \
+    --train \
+    --dataset cifar100 \
+    --polar-transform linearpolar \
+    --batch-size 384 \
+    --num-epochs 100 \
+    --num-workers 8 \
+    --prefetch-factor 2 \
+    --seed 42 \
+    --cyconv-backend torch \
+    --amp \
+    --channels-last \
+    --compile \
+    --compile-mode reduce-overhead
 ```
 
-### Train CyVGG19 on MNIST with LinearPolar
+## Current performance results
+
+Test configuration:
+
+```text
+GPU: NVIDIA GeForce RTX 5070 Ti 16 GB
+Model: CyResNet56
+Dataset: CIFAR-100
+Transform: LinearPolar
+Backend: torch
+```
+
+| Configuration | Epoch time |
+|---|---:|
+| FP32, batch 512 | 10.84 s |
+| BF16, batch 512 | 9.81 s |
+| BF16 + channels_last, batch 512 | 9.40 s |
+| BF16 + channels_last + compile, batch 512 | ~2.78 s steady-state |
+| BF16 + channels_last + compile, batch 384 | **~2.68 s steady-state** |
+
+Compiled timings exclude the initial compilation/warm-up phase.
+
+The current best measured steady-state throughput is approximately:
+
+```text
+16.7k training images/s
+```
+
+at batch size 384.
+
+## Batch-size tuning
+
+| Batch | Steady-state epoch time |
+|---:|---:|
+| 256 | ~2.98 s |
+| 384 | **~2.68 s** |
+| 512 | ~2.78 s |
+| 768 | ~2.89 s |
+| 1024 | ~3.03 s |
+| 1536 | ~3.38 s |
+
+Batch size 384 currently provides the best measured throughput for this workload.
+
+Larger batches are not automatically better training configurations because they reduce the number of optimizer updates per epoch and may require learning-rate or schedule changes.
+
+## Polar-transform cache
+
+Enable with:
 
 ```bash
-python main.py \
-  --train \
-  --model cyvgg19 \
-  --dataset mnist \
-  --polar-transform linearpolar \
-  --batch-size 16 \
-  --num-epochs 1
+--cache-polar
 ```
 
-### Test a saved checkpoint
+Additional options:
 
 ```bash
-python main.py \
-  --test \
-  --model cyvgg19 \
-  --dataset mnist \
-  --polar-transform linearpolar \
-  --model-path saves/mnist-cyvgg19-linearpolar.pt \
-  --output-dir logs/main_smoke_test
+--cache-workers 16
+--cache-batch-size 512
+--rebuild-polar-cache
 ```
 
-Results are stored in:
+Cached data is stored under:
 
 ```text
-cycnn/saves/
-cycnn/logs/
+data/.cycnn_cache/
 ```
 
-When running inside the container, those correspond to:
+For CIFAR-100, the cached LinearPolar training dataset is approximately 586 MiB.
+
+Caching did not improve throughput for the current 32×32 CIFAR-100 workload. It remains available for future larger-resolution experiments.
+
+Caching is intentionally blocked together with random augmentation because changing the order
 
 ```text
-/app/cycnn/saves/
-/app/cycnn/logs/
+augmentation -> polar mapping
 ```
 
----
+would change the experimental procedure.
 
-## Smoke-Tested Checks
+## Reproducibility
 
-The lightweight GPU image has been smoke-tested on RTX 5070 Ti with NVIDIA NGC PyTorch 25.02 / CUDA 12.8 for:
+Use:
 
-- CUDA availability and GPU capability detection
-- `get_model()` for `vgg19`, `resnet20`, `cyvgg19`, and `cyresnet56`
-- lazy `CyConv2d` workspace allocation
-- `CyConv2d` forward/backward
-- `main.py --help`
-- `main.py` import
-- one-epoch MNIST CyVGG19 training smoke
-- checkpoint test smoke with confusion matrix output
+```bash
+--seed 42
+```
 
-Observed GPU environment:
+The seed is applied to Python, NumPy, PyTorch CPU/CUDA RNGs, train/validation split and training-data shuffling.
+
+Full bitwise determinism is not enabled by default because deterministic CUDA algorithms can reduce performance.
+
+## Checkpoints
+
+Models are saved under:
 
 ```text
-torch: 2.7.0a0+ecf3bae40a.nv25.02
-torch cuda: 12.8
-device: NVIDIA GeForce RTX 5070 Ti
-capability: (12, 0)
-arch list includes: sm_86, sm_120, compute_120
+saves/
 ```
 
-The CPU helper image has been smoke-tested for classic CNN baselines:
-
-- `vgg19`
-- `resnet20`
-
-CyCNN models intentionally require the GPU image.
-
-Expected CPU behavior:
+Example PyTorch-backend checkpoint:
 
 ```text
-vgg19 / resnet20       -> OK
-cyvgg19 / cyresnet56   -> clear RuntimeError explaining that the GPU image is required
+saves/cifar100-cyresnet56-linearpolar_torch.pt
 ```
 
----
+## Experimental status
 
-## Compatibility and Notes
+The following functionality should currently be considered experimental:
 
-- **Primary CyCNN runtime:** GPU Docker image.
-- **CPU image scope:** helper/baseline-only image. It does not support CyCNN models.
-- **PyTorch/CUDA:** use CUDA 12.8+ PyTorch builds or the provided NGC PyTorch image for RTX 5070 Ti / Blackwell.
-- **GPU architecture:** RTX 3060 Laptop / RTX 3070 Ti = SM 8.6; RTX 5070 Ti / Blackwell = SM 12.0.
-- **CUDA arch list:** `TORCH_CUDA_ARCH_LIST="8.6;12.0+PTX"`.
-- **WSL2:** if `nvidia-smi` fails, ensure GPU integration is enabled on Windows.
-- **OpenCV:** missing `libGL` or `libglib` can cause `cv2` import errors. The Dockerfiles install the required system libraries.
-- **System RAM:** 32 GB is sufficient for normal MNIST/SVHN-style experiments; the 128 GB workstation is useful for larger datasets, parallel runs, and heavier Docker workflows.
-- **GPU memory:** for 6-8 GB VRAM GPUs such as RTX 3060 Laptop or RTX 3070 Ti, lower `--batch-size` when needed, for example `16` or `8`.
-- **CyConv2d workspace:** CyCNN models allocate a large CUDA workspace lazily on the first forward pass. Importing `CyConv2d` should not allocate the workspace, but running a CyCNN model will require sufficient free VRAM.
-- **Docker Compose GPU:** if the `deploy:` block is ignored by your Docker Compose setup, run with:
-  ```bash
-  docker compose run --gpus all cycnn-gpu ...
-  ```
+- PyTorch/cuDNN `CyConv2d` backend;
+- `torch.compile` execution path;
+- polar-transform caching;
+- performance presets tuned for modern NVIDIA GPUs.
 
----
+Before using the PyTorch CyConv backend for final scientific comparisons, numerical equivalence with the legacy CUDA backend should be verified for forward outputs, input gradients, weight gradients, different kernels, strides, padding configurations and cylindrical boundary behavior.
 
-## Fork Notice
+## Upstream project
 
-This project is based on a fork of the original repository:
+CyCNN-Enhanced is based on the original `mcrl/CyCNN` project. The original implementation introduced the cylindrical convolution and CyCNN architectures.
 
-```text
-https://github.com/mcrl/CyCNN
-```
-
-It includes fixes, Docker updates, runtime compatibility improvements, and additional functionality built on top of the original work.
+CyCNN-Enhanced focuses on modernization, reproducible execution, evaluation support, current CUDA/PyTorch compatibility, and improved computational efficiency on contemporary hardware.
